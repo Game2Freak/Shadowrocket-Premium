@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0-beta.1 — 2027-01-01
+
+- Beta only: 5 additional documented analytics collection domain suffixes (45 total). Stable remains unchanged at 40.
+- Retain existing DNS-based threat protection; no independent malware list added.
+- Add protected-domain and redundant-suffix validation and compatibility guidance.
+- No automatic promotion or automatic upstream-list mirroring; review and device test first.
+
+Sources: [Amplitude event collection](https://amplitude.com/docs/apis/analytics/http-api-quickstart), [Google Analytics collection](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference), [Microsoft Clarity collection](https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-setup).
+
 ## 1.0.0 — 2027-01-01
 
 - Initial stable and beta feeds, each containing 40 identical, alphabetically sorted domain suffixes.
