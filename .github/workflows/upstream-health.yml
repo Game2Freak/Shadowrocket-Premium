@@ -1,0 +1,45 @@
+name: Upstream blocklist health
+on:
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/upstream-health.yml'
+      - 'scripts/upstream_health.py'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: upstream-health
+  cancel-in-progress: false
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retrieve prior successful report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p previous
+          if run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow upstream-health.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty'); then
+            if [[ "$run_id" =~ ^[0-9]+$ ]]; then
+              gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name upstream-health --dir previous || echo "Previous report unavailable; starting fresh."
+            fi
+          else
+            echo "Could not identify a previous report; starting fresh."
+          fi
+      - name: Check upstream lists
+        run: python3 scripts/upstream_health.py --previous previous/upstream-health.json --output upstream-health.json
+      - name: Save metadata-only report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-health
+          path: upstream-health.json
+          if-no-files-found: warn
+          retention-days: 30

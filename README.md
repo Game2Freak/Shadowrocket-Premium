@@ -26,3 +26,13 @@ Run `python3 scripts/validate.py` from the repository root. Validation checks fo
 Beta 1.1.0 adds five analytics collection suffixes, not entire service providers. These may overlap existing third-party lists and can still affect legitimate analytics-dependent features. Report a suspected false positive with the exact hostname and channel (never share credentials or private network details). Revert to stable first; if a separate existing list also blocks the hostname, inspect its matching rule. Avoid broad allowlists or changing VPN routing just to bypass a block. No TLS interception or security setting changes are required. A syntax pass is not an app compatibility test.
 
 For threat filtering, use a reputable threat-blocking DNS resolver, such as [Quad9 secure DNS](https://docs.quad9.net/services/); this repository is an analytics/ad filter and does not claim to provide independent malware detection.
+
+## Upstream monitoring (beta 2)
+
+The [upstream health workflow](https://github.com/Game2Freak/Shadowrocket-Premium/actions/workflows/upstream-health.yml) checks the public Sukka reject and OISD Big (Surge-format mirror) endpoints daily at approximately 06:23 UTC and on demand. It tests download status, format and minimum size, and compares a normalized SHA-256 digest and unique-entry count with the previous successful report (when available). Changes of at least 20% in size are flagged for review. Reports contain metadata only and expire after 30 days; no third-party list is copied or promoted. Failed health checks do not alter your configurations. The phone must still refresh upstream feeds independently; their existing URLs remain live and are not pinned by this repository.
+
+The validation workflow reports additions/removals to the two local feeds and runs health-monitor unit tests. Check the Actions tab for results; use [known-good rollback URLs](VERSIONS.md) if needed. GitHub may delay scheduled runs and disable scheduling on inactive public repositories. A health check cannot determine whether a listed domain is appropriate to block.
+
+### Compatibility exceptions
+
+No new allowlist entries are shipped without a confirmed false positive. If an app fails, compare stable and beta, review Shadowrocket's matching rule and hostname, and remove or narrow the offending beta suffix where possible. If a separate external list is the cause, place a narrowly scoped exception before the offending list in the private profile using the existing scene's appropriate routing policy (never blanket bypass the VPN). Keep authentication, security and LAN routes intact; verify on the phone before promoting.

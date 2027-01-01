@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0-beta.2 — 2027-01-01
+
+- Daily and manual read-only Sukka/OISD upstream health checks; report counts, normalized fingerprints, failures and large changes.
+- Compare against the previous successful metadata report, when available; no upstream data mirroring or automated promotion.
+- Local rule change summaries on validation runs, unit tests, and immutable rollback references.
+- Compatibility troubleshooting guidance; no speculative exceptions.
+- Stable and beta lists unchanged at 40 and 45 entries respectively. No iPhone configuration changes needed.
+
 ## 1.1.0-beta.1 — 2027-01-01
 
 - Beta only: 5 additional documented analytics collection domain suffixes (45 total). Stable remains unchanged at 40.
