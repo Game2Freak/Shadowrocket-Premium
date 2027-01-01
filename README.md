@@ -15,7 +15,7 @@ In your own private configuration, add **one** of these lines in the `[Rule]` se
 DOMAIN-SET,https://raw.githubusercontent.com/Game2Freak/Shadowrocket-Premium/main/stable/ads-tracking.list,REJECT
 ```
 
-For beta testing, substitute `beta` for `stable`. Retain a known-good local configuration and existing blocklists. Stable contains 40 baseline entries; beta currently contains 45 entries. Experimental changes go to beta first, and only tested changes are promoted to stable. Refresh remote rule sets in Shadowrocket to retrieve changes. Domain rules cannot block every ad, and false positives are possible.
+For beta testing, substitute `beta` for `stable`. Retain a known-good local configuration and existing blocklists. Stable 1.1.0 (profile v2.5) and beta both currently contain the same 45 entries. The five added analytics suffixes were tested in the Away beta profile before promotion. Experimental changes go to beta first, and only tested changes are promoted to stable. Refresh remote rule sets in Shadowrocket to retrieve changes. Domain rules cannot block every ad, and false positives are possible.
 
 ## Validation and rollback
 
@@ -23,7 +23,7 @@ Run `python3 scripts/validate.py` from the repository root. Validation checks fo
 
 ## Compatibility and safety
 
-Beta 1.1.0 adds five analytics collection suffixes, not entire service providers. These may overlap existing third-party lists and can still affect legitimate analytics-dependent features. Report a suspected false positive with the exact hostname and channel (never share credentials or private network details). Revert to stable first; if a separate existing list also blocks the hostname, inspect its matching rule. Avoid broad allowlists or changing VPN routing just to bypass a block. No TLS interception or security setting changes are required. A syntax pass is not an app compatibility test.
+Stable 1.1.0 includes five additional analytics collection suffixes, not entire service providers. These may overlap existing third-party lists and can still affect legitimate analytics-dependent features. Report a suspected false positive with the exact hostname and channel (never share credentials or private network details). If both channels contain the same rule, revert to the previous known-good pinned feed in [VERSIONS.md]; if a separate existing list also blocks the hostname, inspect its matching rule. Avoid broad allowlists or changing VPN routing just to bypass a block. No TLS interception or security setting changes are required. A syntax pass is not an app compatibility test.
 
 For threat filtering, use a reputable threat-blocking DNS resolver, such as [Quad9 secure DNS](https://docs.quad9.net/services/); this repository is an analytics/ad filter and does not claim to provide independent malware detection.
 
@@ -35,7 +35,7 @@ The validation workflow reports additions/removals to the two local feeds and ru
 
 ### Compatibility exceptions
 
-No new allowlist entries are shipped without a confirmed false positive. If an app fails, compare stable and beta, review Shadowrocket's matching rule and hostname, and remove or narrow the offending beta suffix where possible. If a separate external list is the cause, place a narrowly scoped exception before the offending list in the private profile using the existing scene's appropriate routing policy (never blanket bypass the VPN). Keep authentication, security and LAN routes intact; verify on the phone before promoting.
+No new allowlist entries are shipped without a confirmed false positive. If an app fails, compare stable and beta (or the previous pinned baseline if they are identical), review Shadowrocket's matching rule and hostname, and remove or narrow the offending beta suffix where possible. If a separate external list is the cause, place a narrowly scoped exception before the offending list in the private profile using the existing scene's appropriate routing policy (never blanket bypass the VPN). Keep authentication, security and LAN routes intact; verify on the phone before promoting.
 
 ## Beta 3 diagnostics and workflow dependencies
 

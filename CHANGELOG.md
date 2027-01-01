@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 Stable (profile v2.5) — 2027-01-01
+
+- Promote the five analytics collection suffixes from the device-tested Away beta into stable (45 entries total). No removals and no changes to beta.
+- Preserve all diagnostic, validation and dependency-monitoring features from beta 3.
+- Retain the pinned 40-entry baseline for rollback. Existing stable profiles receive the rules at their next successful remote refresh; no new profile import is required.
+- Home/Public Wi-Fi compatibility with the new stable feed should still be checked on-device.
+
 ## 1.1.0-beta.3 — 2027-01-01
 
 - Detailed upstream row diagnostics, byte-vs-normalized-rule change detection, HTTP/error details and review annotations.
