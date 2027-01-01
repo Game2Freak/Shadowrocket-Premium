@@ -29,7 +29,7 @@ class SafeRedirect(HTTPRedirectHandler):
             raise ValueError("Unexpected redirect destination")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
-def inspect_payload(data, minimum):
+def inspect_payload(data, minimum, entries_out=None):
     text = data.decode("utf-8-sig")
     entries = set()
     invalid = duplicates = comments = 0
@@ -66,6 +66,8 @@ def inspect_payload(data, minimum):
         if item in entries:
             duplicates += 1
         entries.add(item)
+    if entries_out is not None:
+        entries_out.update(entries)
     valid = len(entries) + duplicates
     fraction = invalid / max(1, valid + invalid)
     result = {
@@ -84,7 +86,7 @@ def inspect_payload(data, minimum):
         result.update(status="ok", detail="Format and minimum size checks passed")
     return result
 
-def check_source(url, minimum):
+def check_source(url, minimum, entries_out=None):
     started = time.monotonic()
     request = Request(url, headers={"User-Agent": "Shadowrocket-Premium-Health/1.1", "Accept": "text/plain, */*"})
     with build_opener(SafeRedirect()).open(request, timeout=25) as response:
@@ -97,7 +99,7 @@ def check_source(url, minimum):
         content_type = response.headers.get_content_type()
     if len(data) > MAX_BYTES:
         raise ValueError("Response exceeded configured size limit")
-    result = inspect_payload(data, minimum)
+    result = inspect_payload(data, minimum, entries_out)
     result.update(http_status=http_status, content_type=content_type, elapsed_ms=round((time.monotonic() - started)*1000))
     return result
 
@@ -117,6 +119,21 @@ def compare(current, previous):
     flag = " — REVIEW large count change" if old and abs(delta) / old >= 0.20 else ""
     return f"Changed ({delta:+,} entries){flag}"
 
+def covers(rule, upstream):
+    """Conservative suffix coverage, not a Shadowrocket runtime parser."""
+    suffix = rule.startswith(".")
+    host = rule[1:] if suffix else rule
+    labels = host.split(".")
+    if not suffix and host in upstream:
+        return True
+    return any("." + ".".join(labels[i:]) in upstream for i in range(len(labels) - 1))
+
+def coverage_counts(local_rules, upstream):
+    return {
+        "local_unique": len(local_rules),
+        "covered": sum(covers(rule, upstream) for rule in local_rules),
+    }
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--previous", type=Path)
@@ -131,10 +148,14 @@ def main():
         except (ValueError, OSError, AttributeError):
             print("Previous report unavailable; creating a fresh baseline")
     reports = {}
+    upstream_entries = {}
     summary = ["## Upstream domain-set health", "", "| Source | Status | HTTP | Unique entries | Invalid rows | Size (MiB) | Change |", "|---|---|---:|---:|---:|---:|---|"]
     for name, (url, minimum) in SOURCES.items():
         try:
-            report = check_source(url, minimum)
+            entries = set()
+            report = check_source(url, minimum, entries)
+            if report["status"] != "failed":
+                upstream_entries[name] = entries
         except HTTPError as exc:
             report = {"status": "failed", "http_status": exc.code, "detail": f"HTTP {exc.code}"}
         except URLError as exc:
@@ -160,8 +181,32 @@ def main():
             summary.append(f"  - Exact: {report['exact_entries']:,}; suffix: {report['suffix_entries']:,}; duplicate rows: {report['duplicates']:,}; comments: {report['comment_rows']:,}; check: {report.get('elapsed_ms', 0):,} ms.")
             if report["invalid_reasons"]:
                 summary.append("  - Rows outside monitor grammar: " + "; ".join(f"{reason}: {count:,}" for reason, count in sorted(report["invalid_reasons"].items())) + ".")
+    coverage = {}
+    summary += ["", "### Generic feed overlap (diagnostic only)", "",
+                "| Local channel | Upstream | Covered rules | Total local rules |",
+                "|---|---|---:|---:|"]
+    root = Path(__file__).resolve().parent.parent
+    for channel in ("stable", "beta"):
+        local = set()
+        try:
+            result = inspect_payload((root / channel / "ads-tracking.list").read_bytes(), 1, local)
+        except (OSError, UnicodeError):
+            continue
+        if result["status"] == "failed":
+            continue
+        coverage[channel] = {}
+        for name, entries in upstream_entries.items():
+            count = coverage_counts(local, entries)
+            coverage[channel][name] = count
+            summary.append(f"| {channel} | {name} | {count['covered']} | {count['local_unique']} |")
+        if len(upstream_entries) == len(SOURCES):
+            combined = set().union(*upstream_entries.values())
+            count = coverage_counts(local, combined)
+            coverage[channel]["Combined"] = count
+            summary.append(f"| {channel} | Combined | {count['covered']} | {count['local_unique']} |")
+    summary += ["", "A local suffix is covered only by an identical or ancestor upstream suffix; exact rules cannot cover a whole suffix. Unavailable upstreams are omitted. Overlap is intentional for fallback and never automatically removes rules."]
     summary += ["", "Read-only check. No feeds are copied, changed, or promoted. Availability from a GitHub runner does not prove availability on a phone."]
-    args.output.write_text(json.dumps({"checked_utc": datetime.now(timezone.utc).isoformat(), "sources": reports}, indent=2) + "\n")
+    args.output.write_text(json.dumps({"checked_utc": datetime.now(timezone.utc).isoformat(), "sources": reports, "coverage": coverage}, indent=2) + "\n")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
             out.write("\n".join(summary) + "\n")
