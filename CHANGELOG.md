@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0-beta.3 — 2027-01-01
+
+- Detailed upstream row diagnostics, byte-vs-normalized-rule change detection, HTTP/error details and review annotations.
+- Upgrade checkout and upload-artifact to verified Node 24 runtime revisions, pinned by commit SHA.
+- Weekly Dependabot workflow dependency monitoring (PRs only, no automatic merge).
+- Existing 40 stable and 45 beta domain entries unchanged; no device changes required.
+
 ## 1.1.0-beta.2 — 2027-01-01
 
 - Daily and manual read-only Sukka/OISD upstream health checks; report counts, normalized fingerprints, failures and large changes.

@@ -36,3 +36,9 @@ The validation workflow reports additions/removals to the two local feeds and ru
 ### Compatibility exceptions
 
 No new allowlist entries are shipped without a confirmed false positive. If an app fails, compare stable and beta, review Shadowrocket's matching rule and hostname, and remove or narrow the offending beta suffix where possible. If a separate external list is the cause, place a narrowly scoped exception before the offending list in the private profile using the existing scene's appropriate routing policy (never blanket bypass the VPN). Keep authentication, security and LAN routes intact; verify on the phone before promoting.
+
+## Beta 3 diagnostics and workflow dependencies
+
+Health summaries now include HTTP status, file size, unique/exact/suffix counts, duplicate rows, malformed percentages and categories, and elapsed check time. The metadata artifact distinguishes normalized rule changes from changes to file bytes (including comments or ordering). The monitor's conservative grammar is not a complete Shadowrocket parser; unusual rows are review signals, not proof of invalid Shadowrocket rules. The monitor does not copy upstream entries or change them. Warnings and large count changes are surfaced in GitHub Actions annotations; no automated promotions or notifications outside GitHub are configured.
+
+Workflow actions are pinned to reviewed upstream commit SHAs (checkout v6 and upload-artifact v7, both declaring Node 24). Dependabot is configured weekly to propose GitHub Actions dependency updates for review; no automatic merging is configured.

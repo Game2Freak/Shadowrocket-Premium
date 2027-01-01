@@ -13,11 +13,26 @@ class HealthTests(unittest.TestCase):
         b = inspect_payload(b".example.net\n.example.com\n.example.net\n", 2)
         self.assertEqual(a["sha256"], b["sha256"])
         self.assertEqual(b["duplicates"], 1)
-        self.assertEqual(compare(b, a), "Unchanged")
+        self.assertEqual(compare(b, a), "Rules unchanged (file bytes changed)")
 
     def test_html_and_hosts_file_are_rejected(self):
         for text in (b"<html>error</html>", b"0.0.0.0 example.com"):
             self.assertEqual(inspect_payload(text, 1)["status"], "failed")
+
+    def test_diagnostic_categories(self):
+        data = b".example.com\n*.example.net\n.local\n0.0.0.0 example.net\n"
+        result = inspect_payload(data, 1)
+        self.assertEqual(result["invalid"], 3)
+        self.assertEqual(result["invalid_reasons"]["Wildcard syntax"], 1)
+        self.assertEqual(result["invalid_reasons"]["Single-label entry"], 1)
+        self.assertEqual(result["invalid_reasons"]["Whitespace or hosts-file row"], 1)
+        self.assertEqual(result["suffix_entries"], 1)
+        self.assertEqual(result["exact_entries"], 0)
+
+    def test_legacy_report_still_compares(self):
+        result = inspect_payload(b".example.com\n", 1)
+        previous = {"sha256": result["sha256"], "entries": 1}
+        self.assertEqual(compare(result, previous), "Unchanged")
 
     def test_too_short(self):
         self.assertEqual(inspect_payload(b".example.com\n", 2)["status"], "failed")

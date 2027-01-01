@@ -6,6 +6,9 @@ import json
 import os
 import re
 import sys
+import time
+from collections import Counter
+from urllib.error import HTTPError, URLError
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -29,10 +32,14 @@ class SafeRedirect(HTTPRedirectHandler):
 def inspect_payload(data, minimum):
     text = data.decode("utf-8-sig")
     entries = set()
-    invalid = duplicates = 0
+    invalid = duplicates = comments = 0
+    reasons = Counter()
     for raw in text.splitlines():
         line = raw.strip().lower()
-        if not line or line.startswith(("#", ";", "//", "!")):
+        if not line:
+            continue
+        if line.startswith(("#", ";", "//", "!")):
+            comments += 1
             continue
         suffix = line.startswith(".")
         host = line[1:] if suffix else line
@@ -40,9 +47,20 @@ def inspect_payload(data, minimum):
             ascii_host = host.encode("idna").decode("ascii")
         except UnicodeError:
             invalid += 1
+            reasons["IDNA encoding rejected"] += 1
             continue
         if len(ascii_host) > 253 or not DOMAIN.fullmatch(ascii_host):
             invalid += 1
+            if len(ascii_host) > 253:
+                reasons["Overlong hostname"] += 1
+            elif any(c.isspace() for c in host):
+                reasons["Whitespace or hosts-file row"] += 1
+            elif "*" in host:
+                reasons["Wildcard syntax"] += 1
+            elif "." not in ascii_host:
+                reasons["Single-label entry"] += 1
+            else:
+                reasons["Other hostname syntax"] += 1
             continue
         item = ("." if suffix else "") + ascii_host
         if item in entries:
@@ -52,27 +70,36 @@ def inspect_payload(data, minimum):
     fraction = invalid / max(1, valid + invalid)
     result = {
         "entries": len(entries), "duplicates": duplicates, "invalid": invalid,
+        "invalid_percent": round(fraction * 100, 5), "invalid_reasons": dict(reasons),
+        "comment_rows": comments, "suffix_entries": sum(e.startswith(".") for e in entries),
+        "exact_entries": sum(not e.startswith(".") for e in entries),
+        "raw_sha256": hashlib.sha256(data).hexdigest(),
         "bytes": len(data), "sha256": hashlib.sha256(("\n".join(sorted(entries)) + "\n").encode()).hexdigest(),
     }
     if len(entries) < minimum or fraction > 0.005:
         result.update(status="failed", detail="Too few valid entries or over 0.5% malformed rows")
     elif invalid:
-        result.update(status="warning", detail="Some malformed rows; inspect upstream before relying on them")
+        result.update(status="warning", detail="Rows outside monitor grammar; review categories (not proof of Shadowrocket rejection)")
     else:
         result.update(status="ok", detail="Format and minimum size checks passed")
     return result
 
 def check_source(url, minimum):
-    request = Request(url, headers={"User-Agent": "Shadowrocket-Premium-Health/1.0", "Accept": "text/plain, */*"})
+    started = time.monotonic()
+    request = Request(url, headers={"User-Agent": "Shadowrocket-Premium-Health/1.1", "Accept": "text/plain, */*"})
     with build_opener(SafeRedirect()).open(request, timeout=25) as response:
         if response.status != 200:
             raise ValueError(f"Unexpected HTTP status {response.status}")
         if response.headers.get_content_type() == "text/html":
             raise ValueError("Received HTML rather than a domain list")
         data = response.read(MAX_BYTES + 1)
+        http_status = response.status
+        content_type = response.headers.get_content_type()
     if len(data) > MAX_BYTES:
         raise ValueError("Response exceeded configured size limit")
-    return inspect_payload(data, minimum)
+    result = inspect_payload(data, minimum)
+    result.update(http_status=http_status, content_type=content_type, elapsed_ms=round((time.monotonic() - started)*1000))
+    return result
 
 def compare(current, previous):
     if current["status"] == "failed":
@@ -80,8 +107,12 @@ def compare(current, previous):
     if not previous or not previous.get("sha256"):
         return "Initial baseline"
     if current["sha256"] == previous["sha256"]:
+        if previous.get("raw_sha256") and current.get("raw_sha256") != previous["raw_sha256"]:
+            return "Rules unchanged (file bytes changed)"
         return "Unchanged"
     old = previous.get("entries", 0)
+    if not isinstance(old, int) or old < 0:
+        return "Initial baseline"
     delta = current["entries"] - old
     flag = " — REVIEW large count change" if old and abs(delta) / old >= 0.20 else ""
     return f"Changed ({delta:+,} entries){flag}"
@@ -100,16 +131,35 @@ def main():
         except (ValueError, OSError, AttributeError):
             print("Previous report unavailable; creating a fresh baseline")
     reports = {}
-    summary = ["## Upstream domain-set health", "", "| Source | Status | Unique entries | Change |", "|---|---|---:|---|"]
+    summary = ["## Upstream domain-set health", "", "| Source | Status | HTTP | Unique entries | Invalid rows | Size (MiB) | Change |", "|---|---|---:|---:|---:|---:|---|"]
     for name, (url, minimum) in SOURCES.items():
         try:
             report = check_source(url, minimum)
+        except HTTPError as exc:
+            report = {"status": "failed", "http_status": exc.code, "detail": f"HTTP {exc.code}"}
+        except URLError as exc:
+            report = {"status": "failed", "detail": f"Network error ({type(exc.reason).__name__})"}
         except (OSError, ValueError, TimeoutError, http.client.HTTPException) as exc:
             report = {"status": "failed", "detail": f"{type(exc).__name__}: upstream request or validation failed"}
         report["change"] = compare(report, previous.get(name))
         reports[name] = report
-        summary.append(f"| {name} | {report['status']} | {report.get('entries', 0):,} | {report['change']} |")
+        http = report.get("http_status", "—")
+        count = f"{report['entries']:,}" if "entries" in report else "—"
+        invalid = f"{report['invalid']:,} ({report['invalid_percent']}%)" if "invalid" in report else "—"
+        size = f"{report['bytes'] / (1024*1024):.2f}" if "bytes" in report else "—"
+        summary.append(f"| {name} | {report['status']} | {http} | {count} | {invalid} | {size} | {report['change']} |")
         print(f"{name}: {report['status']}; {report['detail']}; {report['change']}")
+        if report.get("invalid_reasons"):
+            print(f"{name}: invalid row categories: {report['invalid_reasons']}")
+        if report["status"] == "warning" or "REVIEW" in report["change"]:
+            print(f"::warning title=Upstream review::{name}: check the job summary")
+    summary += ["", "### Diagnostic details", ""]
+    for name, report in reports.items():
+        summary.append(f"- **{name}:** {report['detail']}")
+        if "entries" in report:
+            summary.append(f"  - Exact: {report['exact_entries']:,}; suffix: {report['suffix_entries']:,}; duplicate rows: {report['duplicates']:,}; comments: {report['comment_rows']:,}; check: {report.get('elapsed_ms', 0):,} ms.")
+            if report["invalid_reasons"]:
+                summary.append("  - Rows outside monitor grammar: " + "; ".join(f"{reason}: {count:,}" for reason, count in sorted(report["invalid_reasons"].items())) + ".")
     summary += ["", "Read-only check. No feeds are copied, changed, or promoted. Availability from a GitHub runner does not prove availability on a phone."]
     args.output.write_text(json.dumps({"checked_utc": datetime.now(timezone.utc).isoformat(), "sources": reports}, indent=2) + "\n")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
