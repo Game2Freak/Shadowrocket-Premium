@@ -1,5 +1,5 @@
 import unittest
-from upstream_health import inspect_payload, compare
+from upstream_health import inspect_payload, compare, covers, coverage_counts
 
 class HealthTests(unittest.TestCase):
     def test_valid_comments_exact_suffix_and_idn(self):
@@ -33,6 +33,21 @@ class HealthTests(unittest.TestCase):
         result = inspect_payload(b".example.com\n", 1)
         previous = {"sha256": result["sha256"], "entries": 1}
         self.assertEqual(compare(result, previous), "Unchanged")
+
+    def test_suffix_overlap_is_conservative(self):
+        upstream = {".example.com", "exact.test.net", "leaf.example.org"}
+        self.assertTrue(covers(".sub.example.com", upstream))
+        self.assertTrue(covers("exact.test.net", upstream))
+        self.assertFalse(covers(".exact.test.net", upstream))
+        self.assertFalse(covers(".example.org", upstream))
+        self.assertFalse(covers("badexample.com", upstream))
+        self.assertEqual(coverage_counts({".sub.example.com", ".example.org"}, upstream),
+                         {"local_unique": 2, "covered": 1})
+
+    def test_collect_entries_excludes_invalid(self):
+        entries = set()
+        inspect_payload(b".example.com\n0.0.0.0 example.net\n", 1, entries)
+        self.assertEqual(entries, {".example.com"})
 
     def test_too_short(self):
         self.assertEqual(inspect_payload(b".example.com\n", 2)["status"], "failed")
